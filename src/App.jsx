@@ -1575,6 +1575,226 @@ export default function App() {
       {!vatRates.length && <Empty text={t('noResults')} />}
     </section>
   </div>;
+  const renderSales = () => {
+    const totalCredits = customers.reduce((sum, customer) => sum + customer.credit, 0);
+    const ownSession = cashSessions.find((session) => session.userId === user.id && !session.closedAt);
+    const activeSessions = cashSessions.filter((session) => !session.closedAt);
+    return <div className="space-y-5">
+      <PageHeading title={t('sales')} subtitle={`${customers.length} ${t('customers')} · ${sales.length} ${t('salesUnit')}`} action={hasRole('ADMIN', 'SELLER') && <button onClick={() => setModal({ type: 'sale' })} className="inline-flex items-center gap-2 rounded-xl bg-forest px-4 py-2.5 text-sm font-bold text-white"><Plus size={17} />{t('newSale')}</button>} />
+      <div className="grid gap-4 sm:grid-cols-3"><MiniStat title={t('customers')} value={customers.length} icon={Users} /><MiniStat title={t('sales')} value={sales.length} icon={ShoppingBag} /><MiniStat title={t('creditBalance')} value={currency(totalCredits)} icon={CreditCard} /></div>
+      {hasRole('ADMIN', 'SELLER', 'ACCOUNTANT') && <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-card dark:border-slate-700 dark:bg-slate-800">
+        <div><h2 className="font-extrabold">{t('cashSession')}</h2>{ownSession
+          ? <p className="mt-1 text-xs text-slate-500">{t('activeSession')} · {t('expectedCash')}: {currency(ownSession.expectedCash)}</p>
+          : <p className="mt-1 text-xs text-slate-500">{hasRole('SELLER', 'ADMIN') ? t('noCashSession') : `${activeSessions.length} ${t('activeSession')}`}</p>}
+        </div>
+        {ownSession && hasRole('ADMIN', 'SELLER')
+          ? <button onClick={() => setModal({ type: 'closeCashSession', session: ownSession })} className="rounded-xl bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800">{t('closeCashSession')}</button>
+          : !ownSession && hasRole('ADMIN', 'SELLER')
+            ? <button onClick={() => setModal({ type: 'openCashSession' })} className="rounded-xl bg-forest px-4 py-2 text-xs font-bold text-white">{t('openCashSession')}</button>
+            : null}
+      </section>}
+      <div className="grid gap-4 xl:grid-cols-3">
+        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-card dark:border-slate-700 dark:bg-slate-800 xl:col-span-2">
+          <h2 className="mb-4 font-extrabold text-slate-800 dark:text-white">آخر المبيعات</h2>
+          <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-right text-xs">
+            <thead className="bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-700/70"><tr>{[t('reference'), t('customer'), t('date'), t('total'), t('paidAmount'), t('remaining'), t('payment'), t('actions')].map((label) => <th key={label} className="px-3 py-3">{label}</th>)}</tr></thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-700">{sales.map((sale) => <tr key={sale.recordId}>
+              <td className="px-3 py-4 font-extrabold text-forest" dir="ltr">{sale.code || sale.id}</td>
+              <td className="px-3 py-4 font-bold text-slate-700 dark:text-slate-100">{sale.customer}</td>
+              <td className="px-3 py-4 text-slate-500">{dateLabel(sale.date)}</td>
+              <td className="px-3 py-4 font-bold">{currency(sale.total - sale.returnedAmount)}</td>
+              <td className="px-3 py-4 text-slate-500">{currency(sale.paidAmount)}</td>
+              <td className="px-3 py-4 font-bold text-amber-700">{currency(sale.balance)}</td>
+              <td className="px-3 py-4"><Badge tone={sale.approvalStatus === 'PENDING' ? 'blue' : sale.approvalStatus === 'REJECTED' ? 'red' : sale.payment === 'paid' ? 'green' : 'amber'}>{sale.approvalStatus === 'PENDING' ? t('pendingCredit') : sale.approvalStatus === 'REJECTED' ? t('rejected') : sale.payment === 'paid' ? t('paid') : t('credit')}</Badge></td>
+              <td className="px-3 py-4"><div className="flex flex-wrap gap-1">
+                {sale.approvalStatus === 'PENDING' && hasRole('ADMIN') && <><button onClick={() => approveCreditSale(sale)} className="rounded-lg bg-green-50 px-2 py-1.5 text-[10px] font-bold text-forest">{t('approveCredit')}</button><button onClick={() => setModal({ type: 'reviewReason', item: sale, onSave: rejectCreditSale })} className="rounded-lg bg-rose-50 px-2 py-1.5 text-[10px] font-bold text-rose-700">{t('rejectCredit')}</button></>}
+                {sale.approvalStatus === 'APPROVED' && <><button onClick={() => setPrintDocument({ sale, kind: 'receipt' })} className="rounded-lg bg-slate-100 px-2 py-1.5 text-[10px] font-bold">{t('receipt')}</button><button onClick={() => setPrintDocument({ sale, kind: 'invoice' })} className="rounded-lg bg-slate-100 px-2 py-1.5 text-[10px] font-bold">{t('invoice')}</button></>}
+                {sale.approvalStatus === 'APPROVED' && sale.returnedAmount < sale.total && hasRole('ADMIN', 'SELLER') && <button onClick={() => setModal({ type: 'salesReturn', sale })} className="rounded-lg bg-amber-50 px-2 py-1.5 text-[10px] font-bold text-amber-800">{t('requestReturn')}</button>}
+              </div></td>
+            </tr>)}</tbody>
+          </table>{!sales.length && <Empty text={t('noResults')} />}</div>
+        </div>
+        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-card dark:border-slate-700 dark:bg-slate-800">
+          <h2 className="mb-4 font-extrabold text-slate-800 dark:text-white">{t('customers')}</h2>
+          <div className="max-h-[450px] space-y-3 overflow-auto">{customers.map((customer) => <div key={customer.id} className="flex items-center gap-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-700/50">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-green-100 text-forest"><UserRound size={17} /></div>
+            <div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-slate-700 dark:text-slate-100">{customer.name}</p><p className="text-[10px] text-slate-400">{customerTypeLabel(customer.type, t)}</p>
+              {paymentHistoryFor === customer.id && customer.payments?.length > 0 && <div className="mt-2 space-y-1 border-t border-slate-200 pt-2 dark:border-slate-600">{customer.payments.slice(0, 5).map((payment) => <div key={payment.id} className="flex justify-between gap-2 text-[10px] text-slate-500"><span>{new Date(payment.receivedAt).toLocaleDateString(language === 'fr' ? 'fr-TN' : 'ar-TN')}{payment.method ? ` · ${payment.method}` : ''}{payment.reference ? ` · ${payment.reference}` : ''}{payment.note ? ` · ${payment.note}` : ''}</span><b className="shrink-0 text-forest">{currency(payment.amount)}</b></div>)}</div>}
+            </div>
+            {customer.credit > 0 && <div className="text-end"><span className="block text-[10px] font-bold text-amber-700">{currency(customer.credit)}</span>{hasRole('ADMIN', 'SELLER', 'ACCOUNTANT') && <button onClick={() => setModal({ type: 'payment', customer })} className="mt-1 block text-[10px] font-bold text-forest">{t('collectPayment')}</button>}</div>}
+            {customer.payments?.length > 0 && <button onClick={() => setPaymentHistoryFor((current) => current === customer.id ? null : customer.id)} className="shrink-0 text-[10px] font-bold text-slate-500">{t('paymentHistory')} ({customer.payments.length})</button>}
+          </div>)}</div>
+        </div>
+      </div>
+    </div>;
+  };
+
+  const renderReturns = () => <div className="space-y-5">
+    <PageHeading title={t('returnRequests')} subtitle={`${salesReturns.length} ${t('returnRequests')}`} />
+    <div className="grid gap-4 lg:grid-cols-2">{salesReturns.map((item) => <section key={item.id} className="rounded-2xl border border-slate-100 bg-white p-5 shadow-card dark:border-slate-700 dark:bg-slate-800">
+      <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-extrabold text-forest" dir="ltr">{item.code} · {item.saleCode}</h2>{item.customer && <p className="mt-1 text-xs text-slate-500">{item.customer}</p>}</div><Badge tone={item.status === 'APPROVED' ? 'blue' : item.status === 'REJECTED' ? 'red' : item.status === 'COMPLETED' ? 'green' : 'amber'}>{item.status === 'APPROVED' ? t('approved') : item.status === 'REJECTED' ? t('rejected') : item.status === 'COMPLETED' ? t('returnCompleted') : t('pending')}</Badge></div>
+      <p className="mt-3 text-xs text-slate-600 dark:text-slate-300">{item.reason}</p>
+      <ul className="mt-3 space-y-1 text-xs text-slate-500">{item.lines.map((line) => <li key={line.id}>{line.productName} · {line.quantity} · {t('restockQuantity')}: {line.restockedQuantity ?? '—'}</li>)}</ul>
+      {item.reviewNote && <p className="mt-2 text-xs text-rose-700">{item.reviewNote}</p>}
+      <div className="mt-4 flex gap-2">{item.status === 'PENDING' && hasRole('ADMIN') && <><button onClick={() => approveSalesReturn(item)} className="rounded-lg bg-green-50 px-3 py-2 text-xs font-bold text-forest">{t('approve')}</button><button onClick={() => setModal({ type: 'reviewReason', item, onSave: rejectSalesReturn })} className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">{t('reject')}</button></>}{item.status === 'APPROVED' && hasRole('ADMIN', 'STOREKEEPER') && <button onClick={() => setModal({ type: 'verifyReturn', item })} className="rounded-lg bg-forest px-3 py-2 text-xs font-bold text-white">{t('verifyReturn')}</button>}</div>
+    </section>)}</div>
+    {!salesReturns.length && <Empty text={t('noResults')} />}
+  </div>;
+
+  const renderAlerts = () => {
+    const alerts = [
+      ...products.filter((p) => getQty(p.id) === 0).map((p) => ({ id: `out-${p.id}`, title: `نفد المخزون: ${p.nameAr}`, detail: `${p.location} · الحد الأدنى ${p.minimum}`, tone: 'red', action: true })),
+      ...lowProducts.filter((p) => getQty(p.id) > 0).map((p) => ({ id: `low-${p.id}`, title: `مخزون منخفض: ${p.nameAr}`, detail: `المتاح ${getQty(p.id)} فقط · الحد الأدنى ${p.minimum}`, tone: 'amber', action: true })),
+      ...batches.filter((b) => b.stage !== 'ready' && (new Date(`${b.readyDate}T00:00:00`) - new Date()) / 86400000 < 10).map((b) => ({ id: `batch-${b.id}`, title: `${t('readySoon')}: ${b.seed}`, detail: `${b.id} · ${dateLabel(b.readyDate)}`, tone: 'blue' })),
+      ...(monthlyLoss > 8 ? [{ id: 'loss-rate', title: t('highLoss'), detail: `${monthlyLoss} شتلة تالفة أو مفقودة هذا الشهر`, tone: 'red' }] : []),
+    ];
+    return <div className="space-y-5"><PageHeading title={t('alerts')} subtitle={`${alerts.length} تنبيهات تحتاج إلى متابعة`} action={hasRole('ADMIN', 'PURCHASING') && <button onClick={() => setModal({ type: 'order' })} className="inline-flex items-center gap-2 rounded-xl bg-forest px-4 py-2.5 text-sm font-bold text-white"><ShoppingCart size={16} />{t('purchaseShortcut')}</button>} />
+      <div className="grid gap-4 lg:grid-cols-2">{alerts.map((alert) => <div key={alert.id} className="flex items-start gap-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-card dark:border-slate-700 dark:bg-slate-800"><div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${alert.tone === 'red' ? 'bg-rose-50 text-rose-600' : alert.tone === 'amber' ? 'bg-amber-50 text-amber-700' : 'bg-sky-50 text-sky-700'}`}><AlertTriangle size={19} /></div><div className="min-w-0 flex-1"><p className="font-extrabold text-slate-800 dark:text-white">{alert.title}</p><p className="mt-1 text-xs text-slate-500">{alert.detail}</p></div>{alert.action && hasRole('ADMIN', 'PURCHASING') && <button onClick={() => setModal({ type: 'order' })} className="shrink-0 rounded-lg bg-green-50 px-3 py-2 text-[10px] font-extrabold text-forest">{t('newOrder')}</button>}</div>)}
+      {!alerts.length && <div className="col-span-full rounded-2xl bg-white p-12 text-center shadow-card dark:bg-slate-800"><Check size={30} className="mx-auto text-forest" /><p className="mt-3 font-bold text-slate-600">لا توجد تنبيهات نشطة حالياً</p></div>}</div>
+    </div>;
+  };
+
+  const renderReports = () => {
+    const report = reportData;
+    const downloadExcelCsv = () => {
+      if (!report) return;
+      const csvRows = [
+        ['Report', 'Date', 'SKU', 'Product', 'Category', 'Customer', 'Quantity', 'Minimum stock', 'Amount (TND)', 'Details'],
+        ...report.inventory.map((item) => ['Inventory', '', item.sku, item.nameAr, item.categoryAr, '', item.quantity, item.minimum, item.stockValue, `${item.size} · ${item.location}`]),
+        ...report.salesByDay.map((item) => ['Daily sales', item.date, '', '', '', '', item.count, '', item.total, 'Sale count']),
+        ...report.salesByCustomer.map((item) => ['Sales by customer', '', '', '', '', item.customer, item.count, '', item.total, 'Sale count']),
+        ...report.salesByProduct.map((item) => ['Sales by product', '', item.sku, item.productAr, '', '', item.quantity, '', item.total, '']),
+        ...report.losses.map((item) => ['Loss', item.date, item.sku, item.productAr, '', '', item.quantity, '', '', item.reason]),
+        ...(report.expensesByCategory || []).map((item) => ['Approved expense', report.from, '', '', item.category, '', item.count, '', item.amount, 'Expense category total']),
+        ['Customer collections', report.from, '', '', '', '', '', '', report.summary.customerCollections || 0, 'Includes all payment methods'],
+        ['Supplier payments', report.from, '', '', '', '', '', '', report.summary.supplierPayments || 0, 'Includes all payment methods'],
+        ['Cash in', report.from, '', '', '', '', '', '', report.summary.cashIn || 0, 'Cash ledger inflows'],
+        ['Cash out', report.from, '', '', '', '', '', '', report.summary.cashOut || 0, 'Cash ledger outflows'],
+        ['Supplier payables outstanding', report.to, '', '', '', '', '', '', report.summary.supplierPayableOutstanding || 0, 'Reviewed amount-bearing invoices only'],
+        ['Expense payables outstanding', report.to, '', '', '', '', '', '', report.summary.expensePayableOutstanding || 0, 'Approved expenses only'],
+      ];
+      downloadCsv(`inventory-${report.from}-${report.to}.csv`, csvRows);
+    };
+    const printPdf = () => {
+      if (!report) return;
+      const popup = window.open('', '_blank');
+      if (!popup) {
+        notify(isRtl ? 'اسمح بالنوافذ المنبثقة لطباعة التقرير' : 'Autorisez les fenêtres pop-up pour imprimer le rapport');
+        return;
+      }
+      popup.document.write(buildReportPrintHtml(report, isRtl));
+      popup.document.close();
+      popup.focus();
+      window.setTimeout(() => popup.print(), 250);
+    };
+    return <div className="space-y-5">
+      <PageHeading title={t('reports')} subtitle={`${report?.from || reportFrom} – ${report?.to || reportTo}`} action={<div className="flex flex-wrap gap-2">
+        <button disabled={!report} onClick={downloadExcelCsv} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-600 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-white"><FileSpreadsheet size={16} className="text-green-700" />{t('exportCsv')}</button>
+        <button disabled={!report} onClick={printPdf} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-600 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-white"><Download size={15} />{t('exportPdf')}</button>
+      </div>} />
+      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-card dark:border-slate-700 dark:bg-slate-800">
+        <Field label={t('reportFrom')}><input type="date" value={reportFrom} max={reportTo} onChange={(event) => setReportFrom(event.target.value)} className={inputClass} /></Field>
+        <Field label={t('reportTo')}><input type="date" value={reportTo} min={reportFrom} onChange={(event) => setReportTo(event.target.value)} className={inputClass} /></Field>
+      </div>
+      {reportError && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700">{t('reportError')}: {reportError}</p>}
+      {!report && !reportError && <p role="status" className="rounded-xl bg-green-50 px-4 py-3 text-sm font-bold text-forest">{t('reportLoading')}</p>}
+      {report && <>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <MiniStat title={t('reportSales')} value={currency(report.summary.salesTotal)} icon={Activity} />
+          <MiniStat title={t('reportCount')} value={report.summary.salesCount} icon={ShoppingBag} />
+          <MiniStat title={t('reportStock')} value={currency(report.summary.inventoryValue)} icon={Package} />
+          <MiniStat title={t('reportCredit')} value={currency(report.summary.creditOutstanding)} icon={CreditCard} />
+          <MiniStat title={t('customerCollections')} value={currency(report.summary.customerCollections || 0)} icon={CreditCard} />
+          <MiniStat title={t('approvedExpenses')} value={currency(report.summary.approvedExpenses || 0)} icon={Wallet} />
+          <MiniStat title={t('supplierPayable')} value={currency(report.summary.supplierPayableOutstanding || 0)} icon={Truck} />
+          <MiniStat title={t('cashNet')} value={currency(report.summary.cashNet || 0)} icon={Wallet} />
+          <MiniStat title={t('expensePayable')} value={currency(report.summary.expensePayableOutstanding || 0)} icon={Wallet} />
+          <MiniStat title={t('cashVarianceTotal')} value={currency(report.summary.cashVarianceTotal || 0)} icon={Activity} />
+        </div>
+        <p className="rounded-xl bg-amber-50 px-4 py-3 text-xs leading-6 text-amber-950">{report.summary.financialReportNotice || t('accountingNotice')}</p>
+        <div className="grid gap-4 xl:grid-cols-2">
+          <ReportTable title={t('reportInventory')} headers={[t('product'), t('category'), t('quantity'), t('minimum'), t('stockValue')]} rows={report.inventory.map((item) => [isRtl ? item.nameAr : item.nameFr, categoryLabel(isRtl ? item.categoryAr : item.categoryFr), item.quantity, item.minimum, currency(item.stockValue)])} t={t} />
+          <ReportTable title={t('customerSales')} headers={[t('customer'), t('reportCount'), t('total')]} rows={report.salesByCustomer.map((item) => [item.customer, item.count, currency(item.total)])} t={t} />
+          <ReportTable title={t('bestSellers')} headers={[t('date'), t('reportCount'), t('total')]} rows={report.salesByDay.map((item) => [item.date, item.count, currency(item.total)])} t={t} />
+          <ReportTable title={t('lossReport')} headers={[t('reason'), t('quantity'), t('reportCount')]} rows={report.lossesByReason.map((item) => [item.reason, item.quantity, item.entries])} t={t} />
+          <ReportTable title={isRtl ? 'الأكثر مبيعاً حسب المنتج' : 'Ventes par produit'} headers={[t('product'), t('quantity'), t('total')]} rows={report.salesByProduct.map((item) => [isRtl ? item.productAr : item.productFr, item.quantity, currency(item.total)])} t={t} />
+          <ReportTable title={t('expenses')} headers={[t('expenseCategory'), t('reportCount'), t('total')]} rows={(report.expensesByCategory || []).map((item) => [item.category, item.count, currency(item.amount)])} t={t} />
+        </div>
+      </>}
+    </div>;
+  };
+
+  const renderAccounting = () => {
+    const closedSessions = cashSessions.filter((session) => session.closedAt);
+    const sessionVariance = (session) => Number(session.variance || 0);
+    const supplierInvoiceBalance = (invoice) => Math.max(
+      0,
+      Number(invoice.totalAmount || 0) - (invoice.payments || []).reduce((sum, payment) => sum + Number(payment.amount), 0),
+    );
+    return <div className="space-y-5">
+      <PageHeading
+        title={t('accounting')}
+        subtitle={t('accountingNotice')}
+        action={hasRole('ACCOUNTANT') && <button onClick={() => setModal({ type: 'expense' })} className="inline-flex items-center gap-2 rounded-xl bg-forest px-4 py-2.5 text-sm font-bold text-white"><Plus size={17} />{t('recordExpense')}</button>}
+      />
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs leading-6 text-amber-950">{t('accountingNotice')}</div>
+      <div className="grid gap-5 xl:grid-cols-2">
+        <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-card dark:border-slate-700 dark:bg-slate-800">
+          <h2 className="mb-4 font-extrabold">{t('expenses')}</h2>
+          <div className="space-y-3">{expenses.map((expense) => <div key={expense.id} className="rounded-xl border border-slate-100 p-4 dark:border-slate-700">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div><b>{expense.category} · {currency(expense.amount)}</b><p className="mt-1 text-xs text-slate-500">{expense.description} · {dateLabel(expense.incurredAt)}</p>
+                <p className="mt-1 text-xs text-slate-500">{t('supplierBalance')}: {currency(expense.balance)} · {t('paidAmount')}: {currency(expense.paid)}</p></div>
+              <Badge tone={expense.status === 'APPROVED' ? 'green' : expense.status === 'REJECTED' ? 'red' : 'amber'}>{t(expense.status === 'PENDING_APPROVAL' ? 'pendingApproval' : expense.status.toLowerCase())}</Badge>
+            </div>
+            {expense.status === 'PENDING_APPROVAL' && hasRole('ADMIN') && <div className="mt-3 flex gap-2">
+              <button onClick={() => approveExpense(expense)} className="rounded-lg bg-green-50 px-3 py-1.5 text-xs font-bold text-forest">{t('approveExpense')}</button>
+              <button onClick={() => setModal({ type: 'reviewReason', item: expense, onSave: rejectExpense })} className="rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700">{t('rejectExpense')}</button>
+            </div>}
+            {expense.status === 'APPROVED' && expense.balance > 0 && hasRole('ACCOUNTANT') && <button onClick={() => setModal({ type: 'accountingPayment', document: expense, documentType: 'expense' })} className="mt-3 rounded-lg bg-forest px-3 py-1.5 text-xs font-bold text-white">{t('payExpense')}</button>}
+          </div>)}</div>
+          {!expenses.length && <Empty text={t('noResults')} />}
+        </section>
+        <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-card dark:border-slate-700 dark:bg-slate-800">
+          <h2 className="mb-4 font-extrabold">{t('supplierInvoices')}</h2>
+          <div className="space-y-3">{supplierInvoices.map((invoice) => {
+            const balance = invoice.totalAmount === null ? null : supplierInvoiceBalance(invoice);
+            return <div key={invoice.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-4 dark:border-slate-700">
+              <div><b>{invoice.supplier.name} · <span dir="ltr">{invoice.reference}</span></b>
+                <p className="mt-1 text-xs text-slate-500">{invoice.totalAmount === null ? t('invoiceBalanceUnknown') : `${t('invoiceAmount')}: ${currency(invoice.totalAmount)} · ${t('supplierBalance')}: ${currency(balance)}`}</p></div>
+              <div className="flex items-center gap-2"><Badge tone={invoice.status === 'REVIEWED' ? 'green' : 'amber'}>{t(invoice.status.toLowerCase())}</Badge>
+                {invoice.status === 'REVIEWED' && balance > 0 && hasRole('ACCOUNTANT') && <button onClick={() => setModal({ type: 'accountingPayment', document: { ...invoice, balance }, documentType: 'supplier' })} className="rounded-lg bg-forest px-3 py-1.5 text-xs font-bold text-white">{t('payInvoice')}</button>}
+              </div>
+            </div>;
+          })}</div>
+          {!supplierInvoices.length && <Empty text={t('noResults')} />}
+        </section>
+      </div>
+      <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-card dark:border-slate-700 dark:bg-slate-800">
+        <h2 className="mb-4 font-extrabold">{t('cashReview')}</h2>
+        <div className="space-y-3">{closedSessions.map((session) => <div key={session.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-4 dark:border-slate-700">
+          <div><b>{session.user.name} · {dateLabel(session.closedAt)}</b><p className="mt-1 text-xs text-slate-500">{t('expectedCash')}: {currency(session.expectedCash)} · {t('closingCash')}: {currency(session.closingCash)} · {t('variance')}: {currency(session.variance)}</p>
+            {session.reviewedAt && <p className="mt-1 text-xs text-slate-500">{t('reviewCashSession')}: {session.reviewedBy?.name || '—'}</p>}</div>
+          <div className="flex flex-wrap gap-2">
+            {!session.reviewedAt && hasRole('ACCOUNTANT') && <button onClick={() => reviewCashSession(session)} className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-800">{t('reviewCashSession')}</button>}
+            {session.reviewedAt && sessionVariance(session) !== 0 && !session.varianceApprovedAt && hasRole('ADMIN') && <button onClick={() => approveCashVariance(session)} className="rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">{t('approveVariance')}</button>}
+            {session.varianceApprovedAt && <Badge tone="green">{t('approveVariance')}</Badge>}
+          </div>
+        </div>)}</div>
+        {!closedSessions.length && <Empty text={t('noResults')} />}
+      </section>
+      <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-card dark:border-slate-700 dark:bg-slate-800">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h2 className="font-extrabold">{t('vatRates')}</h2>{hasRole('ADMIN') && <button onClick={() => setModal({ type: 'vatRate' })} className="rounded-xl border border-forest px-3 py-2 text-xs font-bold text-forest">{t('addVatRate')}</button>}</div>
+        <p className="mb-4 text-xs text-slate-500">{t('vatNotApplied')}</p>
+        <div className="space-y-2">{vatRates.map((rate) => <div key={rate.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3 text-xs dark:bg-slate-700/50">
+          <b>{rate.name} · {Number(rate.percentage)}%</b><span>{dateLabel(rate.effectiveFrom)} – {rate.effectiveTo ? dateLabel(rate.effectiveTo) : '—'}</span>
+          {hasRole('ADMIN') && new Date(rate.effectiveFrom) > new Date() && <button onClick={() => setModal({ type: 'vatRate', item: rate })} className="font-bold text-forest">{t('edit')}</button>}
+        </div>)}</div>
+        {!vatRates.length && <Empty text={t('noResults')} />}
+      </section>
+    </div>;
+  };
+
   const renderUsers = () => {
     if (user.role !== 'ADMIN') return <PageHeading title={t('users')} subtitle={t('permission')} />;
     const roleLabel = {
